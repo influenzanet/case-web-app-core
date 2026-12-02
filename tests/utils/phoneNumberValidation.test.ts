@@ -1,4 +1,4 @@
-import { validatePhoneNumber } from '../../src/utils/phoneNumberValidation';
+import { isMobilePhoneNumber, validatePhoneNumber } from '../../src/utils/phoneNumberValidation';
 
 describe('validatePhoneNumber', () => {
   it('reports an empty value as empty', () => {
@@ -83,5 +83,24 @@ describe('validatePhoneNumber, canBecomeValid for an invalid number', () => {
     const result = validatePhoneNumber('+393316221419555');
     expect(result.status).toBe('tooLong');
     expect('canBecomeValid' in result).toBe(false);
+  });
+});
+
+describe('isMobilePhoneNumber', () => {
+  it.each([
+    ['an Italian mobile', '+393476120900', true],
+    ['an Italian mobile in the Iliad range', '+393511234567', true],
+    ['a UK mobile', '+447911123456', true],
+    ['a Swiss mobile', '+41791234567', true],
+    ['a US number (fixed line or mobile)', '+16502530000', true],
+    ['an Italian landline', '+390612345678', false],
+    ['an Italian VoIP number (55)', '+395512345678', false],
+    ['an Italian toll-free number', '+39800123456', false],
+    ['an Italian premium-rate number', '+39899123456', false],
+    ['an Italian shared-cost number', '+39840123456', false],
+    ['a UK landline', '+442079460018', false],
+    ['text that does not parse', 'not a number', false],
+  ])('%s: %s is %s', (_name, e164, mobile) => {
+    expect(isMobilePhoneNumber(e164)).toBe(mobile);
   });
 });

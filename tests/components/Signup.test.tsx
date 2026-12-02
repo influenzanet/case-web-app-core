@@ -304,3 +304,34 @@ describe('Signup dialog, WhatsApp opt-in statement', () => {
     expect(screen.queryByText('dialogs:whatsAppOptIn.statement')).toBeNull();
   });
 });
+
+describe('Signup dialog, phone rules refused by the backend', () => {
+  const recaptchaFlag = process.env.REACT_APP_USE_RECAPTCHA;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    delete process.env.REACT_APP_USE_RECAPTCHA;
+  });
+  afterAll(() => {
+    if (recaptchaFlag === undefined) {
+      delete process.env.REACT_APP_USE_RECAPTCHA;
+    } else {
+      process.env.REACT_APP_USE_RECAPTCHA = recaptchaFlag;
+    }
+  });
+
+  it.each([
+    ['phone country not allowed', 'dialogs:signup.errors.phoneCountryNotAllowed'],
+    ['phone not mobile', 'dialogs:signup.errors.phoneNotMobile'],
+  ])('maps "%s" to its message', async (backendError, message) => {
+    (signupWithEmailRequest as jest.Mock).mockRejectedValue({
+      response: { status: 400, data: { error: backendError } },
+    });
+    const { baseElement } = renderSignup();
+    const root = baseElement as HTMLElement;
+    fillTheRequiredFields(root);
+    fireEvent.change(phoneField(), { target: { value: '3316221419' } });
+    fireEvent.blur(phoneField());
+    fireEvent.click(submitButton(root));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+});

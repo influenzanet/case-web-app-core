@@ -252,3 +252,14 @@ describe('ChangePhone dialog, country not allowed', () => {
     expect(await screen.findByText('changePhone.errors.phoneCountryNotAllowed')).toBeInTheDocument();
   });
 });
+
+describe('ChangePhone dialog, number not mobile', () => {
+  it('maps the backend refusal of a number that is not mobile to a translated message', async () => {
+    (changeAccountPhoneReq as jest.Mock).mockRejectedValue({
+      response: { status: 400, data: { error: 'phone not mobile' } },
+    });
+    renderWithProviders(<ChangePhone />, openDialogState);
+    await fillAndSubmitPhone();
+    expect(await screen.findByText('changePhone.errors.phoneNotMobile')).toBeInTheDocument();
+  });
+});

@@ -16,12 +16,12 @@ import {
   ConfirmDialog,
 } from '@influenzanet/case-web-ui';
 import PhoneNumberInput from '../../inputs/PhoneNumberInput';
-import { useAllowedPhoneCountryCodes } from '../../../hooks/useAllowedPhoneCountryCodes';
+import { usePhoneNumberRules } from '../../../hooks/usePhoneNumberRules';
 import WhatsAppOptInStatement from '../../misc/WhatsAppOptInStatement';
 
 
 const ChangePhone: React.FC = () => {
-  const allowedCountryCodes = useAllowedPhoneCountryCodes();
+  const phoneRules = usePhoneNumberRules();
   const { t } = useTranslation(['dialogs']);
   const dispatch = useDispatch();
   const dialogState = useSelector((state: RootState) => state.dialog)
@@ -137,6 +137,9 @@ const ChangePhone: React.FC = () => {
       case BACKEND_ERRORS.PHONE_COUNTRY_NOT_ALLOWED:
         setError(t('changePhone.errors.phoneCountryNotAllowed'));
         break;
+      case BACKEND_ERRORS.PHONE_NOT_MOBILE:
+        setError(t('changePhone.errors.phoneNotMobile'));
+        break;
       case BACKEND_ERRORS.PHONE_ALREADY_TAKEN:
         setError(t('changePhone.errors.phoneAlreadyTaken'));
         break;
@@ -178,7 +181,8 @@ const ChangePhone: React.FC = () => {
             label={t('dialogs:changePhone.phoneInputLabel')}
             placeholder={t('dialogs:changePhone.phoneInputPlaceholder')}
             autoFocus
-            allowedCountryCodes={allowedCountryCodes}
+            allowedCountryCodes={phoneRules.allowedCountryCodes}
+            mobileOnly={phoneRules.mobileOnly}
             onChange={(fullPhoneNumber, isValid) => {
               setFormData(prev => { return { ...prev, newPhone: fullPhoneNumber } });
               setPhoneValid(isValid);

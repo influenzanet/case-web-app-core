@@ -7,7 +7,7 @@ import {
   parseInternationalPhoneNumber,
   sanitizePhoneNumberInput,
 } from '../../utils/phoneNumberParsing';
-import { validatePhoneNumber } from '../../utils/phoneNumberValidation';
+import { isMobilePhoneNumber, validatePhoneNumber } from '../../utils/phoneNumberValidation';
 
 interface PhoneNumberInputProps {
   value: string;
@@ -22,6 +22,8 @@ interface PhoneNumberInputProps {
   // Country calling codes ("+39") the backend accepts: only these are offered, and a number of
   // another country is not valid. Missing or empty: every country of the countryCodes config.
   allowedCountryCodes?: readonly string[];
+  // Only mobile numbers are valid (the backend refuses the other types).
+  mobileOnly?: boolean;
 }
 
 const PREFERRED_DEFAULT_CODE = '+39';
@@ -37,6 +39,7 @@ const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
   error,
   onBlur,
   allowedCountryCodes,
+  mobileOnly = false,
 }) => {
   const { t } = useTranslation(['dialogs']);
 
@@ -59,6 +62,7 @@ const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
   // Country calling codes are prefix-free, so an E.164 number starts with exactly one of them.
   const countryAllowed = (e164: string): boolean =>
     !restricted || offeredCodes.some((code) => e164.startsWith(code));
+  const typeAllowed = (e164: string): boolean => !mobileOnly || isMobilePhoneNumber(e164);
 
   // Extract country code and number from the full value
   const [countryCode, setCountryCode] = useState(() => {
@@ -79,7 +83,8 @@ const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
   const emitChange = (code: string, number: string) => {
     const composed = composePhoneNumber(code, number);
     const validation = validatePhoneNumber(composed);
-    const isValid = validation.status === 'valid' && countryAllowed(validation.e164);
+    const isValid =
+      validation.status === 'valid' && countryAllowed(validation.e164) && typeAllowed(validation.e164);
     onChange(validation.status === 'valid' ? validation.e164 : composed, isValid);
   };
 
@@ -146,13 +151,17 @@ const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
             )
           : undefined;
       case 'valid':
-        // A number of another country cannot be fixed by typing more, so it is shown at once.
-        return countryAllowed(validation.e164)
+        // A number of another country, or of another type, cannot be fixed by typing more, so it
+        // is shown at once; the country first, as the backend answers.
+        if (!countryAllowed(validation.e164)) {
+          return t(
+            'addPhone.phoneValidation.countryNotAllowed',
+            'Numbers from this country are not accepted',
+          );
+        }
+        return typeAllowed(validation.e164)
           ? undefined
-          : t(
-              'addPhone.phoneValidation.countryNotAllowed',
-              'Numbers from this country are not accepted',
-            );
+          : t('addPhone.phoneValidation.notMobile', 'Only mobile numbers are accepted');
       default:
         return undefined;
     }

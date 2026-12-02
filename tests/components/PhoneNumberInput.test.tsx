@@ -343,3 +343,50 @@ describe('PhoneNumberInput with several allowed countries', () => {
     expect(screen.getByText('addPhone.phoneValidation.countryNotAllowed')).toBeInTheDocument();
   });
 });
+
+describe('PhoneNumberInput with mobile numbers only', () => {
+  it('accepts a mobile number', () => {
+    const onChange = jest.fn();
+    render(<PhoneNumberInput value="" onChange={onChange} placeholder="phone" mobileOnly />);
+    fireEvent.change(screen.getByPlaceholderText('phone'), { target: { value: '3476120900' } });
+    expect(onChange).toHaveBeenLastCalledWith('+393476120900', true);
+    expect(screen.queryByText('addPhone.phoneValidation.notMobile')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['a landline', '06 1234 5678', '+390612345678'],
+    ['a VoIP number', '55 1234 5678', '+395512345678'],
+    ['a toll-free number', '800 123 456', '+39800123456'],
+  ])('refuses %s at once', (_name, typed, e164) => {
+    const onChange = jest.fn();
+    render(<PhoneNumberInput value="" onChange={onChange} placeholder="phone" mobileOnly />);
+    fireEvent.change(screen.getByPlaceholderText('phone'), { target: { value: typed } });
+    expect(onChange).toHaveBeenLastCalledWith(e164, false);
+    expect(screen.getByText('addPhone.phoneValidation.notMobile')).toBeInTheDocument();
+  });
+
+  it('accepts a number of a plan that does not tell mobiles from landlines (US)', () => {
+    const onChange = jest.fn();
+    render(<PhoneNumberInput value="" onChange={onChange} placeholder="phone" mobileOnly />);
+    fireEvent.change(screen.getByPlaceholderText('phone'), { target: { value: '+1 650 253 0000' } });
+    expect(onChange).toHaveBeenLastCalledWith('+16502530000', true);
+  });
+
+  it('accepts a landline when the rule is off', () => {
+    const onChange = jest.fn();
+    render(<PhoneNumberInput value="" onChange={onChange} placeholder="phone" />);
+    fireEvent.change(screen.getByPlaceholderText('phone'), { target: { value: '06 1234 5678' } });
+    expect(onChange).toHaveBeenLastCalledWith('+390612345678', true);
+  });
+
+  it('names the country first for a landline of a country not allowed, as the backend does', () => {
+    const onChange = jest.fn();
+    render(
+      <PhoneNumberInput value="" onChange={onChange} placeholder="phone" allowedCountryCodes={['+39']} mobileOnly />,
+    );
+    fireEvent.change(screen.getByPlaceholderText('phone'), { target: { value: '+44 20 7946 0018' } });
+    expect(onChange).toHaveBeenLastCalledWith('+442079460018', false);
+    expect(screen.getByText('addPhone.phoneValidation.countryNotAllowed')).toBeInTheDocument();
+    expect(screen.queryByText('addPhone.phoneValidation.notMobile')).not.toBeInTheDocument();
+  });
+});

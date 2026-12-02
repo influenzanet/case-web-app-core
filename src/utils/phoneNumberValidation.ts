@@ -44,6 +44,23 @@ const canBecomeValidByAppendingDigits = (composed: string): boolean => {
   return false;
 };
 
+// The types counted as mobile: FIXED_LINE_OR_MOBILE is a numbering plan that does not tell the two
+// apart (e.g. the United States). Kept the same as user-management's utils.IsMobilePhone.
+const MOBILE_TYPES = new Set(['MOBILE', 'FIXED_LINE_OR_MOBILE']);
+
+/**
+ * Tells whether a valid E.164 number is a mobile number. Fixed lines, VoIP, toll-free,
+ * premium-rate and the other types are not, nor is anything that does not parse.
+ */
+export const isMobilePhoneNumber = (e164: string): boolean => {
+  try {
+    const type = parsePhoneNumber(e164).getType();
+    return type !== undefined && MOBILE_TYPES.has(type);
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Validates a composed international number ("+<prefix><national number>") with the same rules
  * the server applies: libphonenumber-js parses it with no default region, so a prefix like +1

@@ -114,6 +114,29 @@ describe('platform config reader', () => {
     await expect(loadReader().getAllowedPhoneCountryCodes('italy')).resolves.toEqual(['+39', '+41']);
   });
 
+  it.each([
+    ['true', true, true],
+    ['false', false, false],
+    ['the string "true"', 'true', false],
+    ['a missing key', undefined, false],
+  ])('reads mobilePhonesOnly %s as %s', async (_name, value, want) => {
+    fetchMock.mockResolvedValue(jsonResponse({ whatsAppEnabled: true, mobilePhonesOnly: value }));
+    await expect(loadReader().getPhoneNumberRules('italy')).resolves.toEqual({
+      allowedCountryCodes: [],
+      mobileOnly: want,
+    });
+  });
+
+  it('reads both phone rules together', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ whatsAppEnabled: true, allowedPhoneCountryCodes: ['+39'], mobilePhonesOnly: true }),
+    );
+    await expect(loadReader().getPhoneNumberRules('italy')).resolves.toEqual({
+      allowedCountryCodes: ['+39'],
+      mobileOnly: true,
+    });
+  });
+
   it('answers both questions from one request', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ whatsAppEnabled: true, allowedPhoneCountryCodes: ['+39'] }));
     const reader = loadReader();

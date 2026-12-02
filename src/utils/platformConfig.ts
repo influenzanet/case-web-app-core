@@ -12,11 +12,13 @@ export interface PlatformConfig {
   whatsAppEnabled: boolean;
   // Country calling codes ("+39") a phone number may have; empty means every country.
   allowedPhoneCountryCodes: string[];
+  // Only mobile phone numbers are accepted.
+  mobilePhonesOnly: boolean;
 }
 
 // The answer whenever the backend could not be read or said something unexpected: WhatsApp
 // stays hidden, so the phone controls (and with them the country codes) are not shown at all.
-const HIDDEN: PlatformConfig = { whatsAppEnabled: false, allowedPhoneCountryCodes: [] };
+const HIDDEN: PlatformConfig = { whatsAppEnabled: false, allowedPhoneCountryCodes: [], mobilePhonesOnly: false };
 
 // A calling code is "+" and one to three digits, never starting with zero.
 const COUNTRY_CODE = /^\+[1-9]\d{0,2}$/;
@@ -41,7 +43,7 @@ const toPlatformConfig = (config: unknown): PlatformConfig => {
   if (config === null || typeof config !== 'object') {
     return HIDDEN;
   }
-  const { whatsAppEnabled, allowedPhoneCountryCodes } = config as Record<string, unknown>;
+  const { whatsAppEnabled, allowedPhoneCountryCodes, mobilePhonesOnly } = config as Record<string, unknown>;
   return {
     whatsAppEnabled: whatsAppEnabled === true,
     allowedPhoneCountryCodes: Array.isArray(allowedPhoneCountryCodes)
@@ -49,6 +51,8 @@ const toPlatformConfig = (config: unknown): PlatformConfig => {
           (code): code is string => typeof code === 'string' && COUNTRY_CODE.test(code),
         )
       : [],
+    // Like whatsAppEnabled, only an explicit true; the backend enforces the rule either way.
+    mobilePhonesOnly: mobilePhonesOnly === true,
   };
 };
 
@@ -109,3 +113,14 @@ export const isWhatsAppEnabled = async (instanceId: string): Promise<boolean> =>
 // The country codes the phone input offers; empty means every country it knows.
 export const getAllowedPhoneCountryCodes = async (instanceId: string): Promise<string[]> =>
   (await getPlatformConfig(instanceId)).allowedPhoneCountryCodes;
+
+// The rules a phone number must meet on the instance, as the phone input applies them.
+export interface PhoneNumberRules {
+  allowedCountryCodes: string[];
+  mobileOnly: boolean;
+}
+
+export const getPhoneNumberRules = async (instanceId: string): Promise<PhoneNumberRules> => {
+  const config = await getPlatformConfig(instanceId);
+  return { allowedCountryCodes: config.allowedPhoneCountryCodes, mobileOnly: config.mobilePhonesOnly };
+};
