@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextField, SelectField } from '@influenzanet/case-web-ui';
 import COUNTRY_CODES from '../../configs/countryCodes.json';
@@ -19,7 +19,12 @@ interface PhoneNumberInputProps {
   disabled?: boolean;
   error?: string;
   onBlur?: () => void;
+  // Country calling codes ("+39") the backend accepts: only these are offered, and a number of
+  // another country is not valid. Missing or empty: every country of the countryCodes config.
+  allowedCountryCodes?: readonly string[];
 }
+
+const PREFERRED_DEFAULT_CODE = '+39';
 
 const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
   value,
@@ -30,18 +35,39 @@ const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
   autoFocus,
   disabled,
   error,
-  onBlur
+  onBlur,
+  allowedCountryCodes,
 }) => {
   const { t } = useTranslation(['dialogs']);
 
+  // The prefixes offered: every known country, or the allowed ones in the order given (a code
+  // missing from the config is still offered, labelled with the code alone).
+  const restricted = allowedCountryCodes !== undefined && allowedCountryCodes.length > 0;
+  const allowedKey = restricted ? allowedCountryCodes.join(',') : '';
+  const offered = useMemo(
+    () =>
+      allowedKey === ''
+        ? COUNTRY_CODES
+        : allowedKey.split(',').map(
+            (code) => COUNTRY_CODES.find((country) => country.code === code) ?? { code, country: '', name: code },
+          ),
+    [allowedKey],
+  );
+  const offeredCodes = useMemo(() => offered.map((country) => country.code), [offered]);
+  const defaultCode = offeredCodes.includes(PREFERRED_DEFAULT_CODE) ? PREFERRED_DEFAULT_CODE : offeredCodes[0];
+
+  // Country calling codes are prefix-free, so an E.164 number starts with exactly one of them.
+  const countryAllowed = (e164: string): boolean =>
+    !restricted || offeredCodes.some((code) => e164.startsWith(code));
+
   // Extract country code and number from the full value
   const [countryCode, setCountryCode] = useState(() => {
-    const matchingCode = COUNTRY_CODES.find(country => value.startsWith(country.code));
-    return matchingCode?.code || '+39';
+    const matchingCode = offered.find(country => value.startsWith(country.code));
+    return matchingCode?.code || defaultCode;
   });
 
   const [phoneNumber, setPhoneNumber] = useState(() => {
-    const matchingCode = COUNTRY_CODES.find(country => value.startsWith(country.code));
+    const matchingCode = offered.find(country => value.startsWith(country.code));
     return matchingCode ? value.substring(matchingCode.code.length) : value;
   });
 
@@ -53,9 +79,22 @@ const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
   const emitChange = (code: string, number: string) => {
     const composed = composePhoneNumber(code, number);
     const validation = validatePhoneNumber(composed);
-    const isValid = validation.status === 'valid';
+    const isValid = validation.status === 'valid' && countryAllowed(validation.e164);
     onChange(validation.status === 'valid' ? validation.e164 : composed, isValid);
   };
+
+  // The allowed codes may arrive after the field is shown: a selected prefix that is no longer
+  // offered is replaced by the default one, and the caller learns the number it now makes.
+  useEffect(() => {
+    if (!offeredCodes.includes(countryCode)) {
+      setCountryCode(defaultCode);
+      if (phoneNumber !== '') {
+        emitChange(defaultCode, phoneNumber);
+      }
+    }
+    // Only a change of the offered prefixes calls for this; the other values are read as they are.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offeredCodes]);
 
   const handleCountryCodeChange = (newCode: string) => {
     setCountryCode(newCode);
@@ -65,7 +104,7 @@ const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
   const handlePhoneNumberChange = (newNumber: string) => {
     // A number pasted or autofilled with its own prefix is split again, instead of being prefixed
     // a second time with the selected country code.
-    const parsed = parseInternationalPhoneNumber(newNumber);
+    const parsed = parseInternationalPhoneNumber(newNumber, offeredCodes);
     if (parsed) {
       setCountryCode(parsed.countryCode);
       setPhoneNumber(parsed.localNumber);
@@ -106,6 +145,14 @@ const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
               'This is not a valid number for the selected country',
             )
           : undefined;
+      case 'valid':
+        // A number of another country cannot be fixed by typing more, so it is shown at once.
+        return countryAllowed(validation.e164)
+          ? undefined
+          : t(
+              'addPhone.phoneValidation.countryNotAllowed',
+              'Numbers from this country are not accepted',
+            );
       default:
         return undefined;
     }
@@ -127,9 +174,9 @@ const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
           value={countryCode}
           onChange={(event) => handleCountryCodeChange(event.target.value)}
           disabled={disabled}
-          values={COUNTRY_CODES.map((country) => ({
+          values={offered.map((country) => ({
             code: country.code,
-            label: `${country.code} ${country.country}`
+            label: country.country ? `${country.code} ${country.country}` : country.code
           }))}
         />
 

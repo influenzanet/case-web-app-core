@@ -3,6 +3,7 @@
 export const BACKEND_ERRORS = {
   ACTION_FAILED: "action failed",
   PHONE_NOT_VALID: "phone not valid",
+  PHONE_COUNTRY_NOT_ALLOWED: "phone country not allowed",
   PHONE_ALREADY_TAKEN: "phone number already taken",
   PHONE_ALREADY_VERIFIED: "phone number already verified",
   NO_PHONE_TO_EDIT: "user has no phone number to edit",

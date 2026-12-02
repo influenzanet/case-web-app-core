@@ -232,3 +232,114 @@ describe('PhoneNumberInput, delaying the invalid message while a number could st
     expect(screen.getByText('addPhone.phoneValidation.invalid')).toBeInTheDocument();
   });
 });
+
+describe('PhoneNumberInput with allowed country codes', () => {
+  const offeredCodes = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('select option')).map((o) => (o as HTMLOptionElement).value);
+
+  it('offers every country when the list is missing or empty', () => {
+    for (const allowed of [undefined, []]) {
+      const { container, unmount } = render(
+        <PhoneNumberInput value="" onChange={jest.fn()} placeholder="phone" allowedCountryCodes={allowed} />,
+      );
+      expect(offeredCodes(container)).toEqual(COUNTRY_CODES.map((c) => c.code));
+      unmount();
+    }
+  });
+
+  it('offers only the allowed codes, in the given order, and defaults to +39 when allowed', () => {
+    const { container } = render(
+      <PhoneNumberInput value="" onChange={jest.fn()} placeholder="phone" allowedCountryCodes={['+41', '+39']} />,
+    );
+    expect(offeredCodes(container)).toEqual(['+41', '+39']);
+    expect((container.querySelector('select') as HTMLSelectElement).value).toBe('+39');
+  });
+
+  it('defaults to the first allowed code when +39 is not allowed', () => {
+    const onChange = jest.fn();
+    const { container } = render(
+      <PhoneNumberInput value="" onChange={onChange} placeholder="phone" allowedCountryCodes={['+41']} />,
+    );
+    expect((container.querySelector('select') as HTMLSelectElement).value).toBe('+41');
+    fireEvent.change(screen.getByPlaceholderText('phone'), { target: { value: '791234567' } });
+    expect(onChange).toHaveBeenLastCalledWith('+41791234567', true);
+  });
+
+  it('labels an allowed code missing from the config with the code alone', () => {
+    const { container } = render(
+      <PhoneNumberInput value="" onChange={jest.fn()} placeholder="phone" allowedCountryCodes={['+39', '+356']} />,
+    );
+    const labels = Array.from(container.querySelectorAll('select option')).map((o) => o.textContent);
+    expect(labels).toEqual(['+39 IT', '+356']);
+  });
+
+  it('accepts a number of an allowed country', () => {
+    const onChange = jest.fn();
+    render(<PhoneNumberInput value="" onChange={onChange} placeholder="phone" allowedCountryCodes={['+39']} />);
+    fireEvent.change(screen.getByPlaceholderText('phone'), { target: { value: '3316221419' } });
+    expect(onChange).toHaveBeenLastCalledWith('+393316221419', true);
+    expect(screen.queryByText('addPhone.phoneValidation.countryNotAllowed')).not.toBeInTheDocument();
+  });
+
+  it('refuses at once a pasted number of a country not allowed', () => {
+    const onChange = jest.fn();
+    render(<PhoneNumberInput value="" onChange={onChange} placeholder="phone" allowedCountryCodes={['+39']} />);
+    fireEvent.change(screen.getByPlaceholderText('phone'), { target: { value: '+44 7911 123456' } });
+    expect(onChange).toHaveBeenLastCalledWith('+447911123456', false);
+    expect(screen.getByText('addPhone.phoneValidation.countryNotAllowed')).toBeInTheDocument();
+  });
+
+  it('moves to an allowed code when the list arrives after the field is shown', () => {
+    const onChange = jest.fn();
+    const { container, rerender } = render(
+      <PhoneNumberInput value="+447911123456" onChange={onChange} placeholder="phone" allowedCountryCodes={[]} />,
+    );
+    expect((container.querySelector('select') as HTMLSelectElement).value).toBe('+44');
+    rerender(
+      <PhoneNumberInput value="+447911123456" onChange={onChange} placeholder="phone" allowedCountryCodes={['+39']} />,
+    );
+    expect(offeredCodes(container)).toEqual(['+39']);
+    expect((container.querySelector('select') as HTMLSelectElement).value).toBe('+39');
+    // The UK national digits under +39 do not make a valid number, so the caller is told so.
+    expect(onChange).toHaveBeenLastCalledWith(expect.stringMatching(/^\+39/), false);
+  });
+});
+
+describe('PhoneNumberInput with several allowed countries', () => {
+  const allowed = ['+39', '+41'];
+
+  it('accepts a number typed under each allowed prefix', () => {
+    const onChange = jest.fn();
+    const { container } = render(
+      <PhoneNumberInput value="" onChange={onChange} placeholder="phone" allowedCountryCodes={allowed} />,
+    );
+    fireEvent.change(screen.getByPlaceholderText('phone'), { target: { value: '3316221419' } });
+    expect(onChange).toHaveBeenLastCalledWith('+393316221419', true);
+    fireEvent.change(container.querySelector('select') as HTMLSelectElement, { target: { value: '+41' } });
+    fireEvent.change(screen.getByPlaceholderText('phone'), { target: { value: '791234567' } });
+    expect(onChange).toHaveBeenLastCalledWith('+41791234567', true);
+  });
+
+  it('splits a pasted number of an allowed country onto its prefix', () => {
+    const onChange = jest.fn();
+    const { container } = render(
+      <PhoneNumberInput value="" onChange={onChange} placeholder="phone" allowedCountryCodes={allowed} />,
+    );
+    fireEvent.change(screen.getByPlaceholderText('phone'), { target: { value: '0041 79 123 45 67' } });
+    expect((container.querySelector('select') as HTMLSelectElement).value).toBe('+41');
+    expect(onChange).toHaveBeenLastCalledWith('+41791234567', true);
+    expect(screen.queryByText('addPhone.phoneValidation.countryNotAllowed')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['United Kingdom', '+44 7911 123456', '+447911123456'],
+    ['Portugal (starts like +39)', '+351 912 345 678', '+351912345678'],
+    ['Germany', '0049 151 23456789', '+4915123456789'],
+  ])('refuses a pasted number of %s', (_name, pasted, e164) => {
+    const onChange = jest.fn();
+    render(<PhoneNumberInput value="" onChange={onChange} placeholder="phone" allowedCountryCodes={allowed} />);
+    fireEvent.change(screen.getByPlaceholderText('phone'), { target: { value: pasted } });
+    expect(onChange).toHaveBeenLastCalledWith(e164, false);
+    expect(screen.getByText('addPhone.phoneValidation.countryNotAllowed')).toBeInTheDocument();
+  });
+});

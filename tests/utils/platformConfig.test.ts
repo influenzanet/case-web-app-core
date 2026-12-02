@@ -92,6 +92,36 @@ describe('platform config reader', () => {
     await expect(loadReader().isWhatsAppEnabled('italy')).resolves.toBe(true);
   });
 
+  it('reads the allowed phone country codes the backend sends', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ whatsAppEnabled: true, allowedPhoneCountryCodes: ['+39', '+41'] }));
+    await expect(loadReader().getAllowedPhoneCountryCodes('italy')).resolves.toEqual(['+39', '+41']);
+  });
+
+  it.each([
+    ['a missing key', { whatsAppEnabled: true }],
+    ['null', { whatsAppEnabled: true, allowedPhoneCountryCodes: null }],
+    ['a string', { whatsAppEnabled: true, allowedPhoneCountryCodes: '+39' }],
+    ['an empty list', { whatsAppEnabled: true, allowedPhoneCountryCodes: [] }],
+  ])('reads every country (an empty list) from %s', async (_name, body) => {
+    fetchMock.mockResolvedValue(jsonResponse(body));
+    await expect(loadReader().getAllowedPhoneCountryCodes('italy')).resolves.toEqual([]);
+  });
+
+  it('drops the entries that are not a country calling code', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ whatsAppEnabled: true, allowedPhoneCountryCodes: ['+39', '39', 'IT', '+039', 41, '+1234', '+41'] }),
+    );
+    await expect(loadReader().getAllowedPhoneCountryCodes('italy')).resolves.toEqual(['+39', '+41']);
+  });
+
+  it('answers both questions from one request', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ whatsAppEnabled: true, allowedPhoneCountryCodes: ['+39'] }));
+    const reader = loadReader();
+    await expect(reader.isWhatsAppEnabled('italy')).resolves.toBe(true);
+    await expect(reader.getAllowedPhoneCountryCodes('italy')).resolves.toEqual(['+39']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('is false when the backend says whatsAppEnabled: false', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ whatsAppEnabled: false }));
     await expect(loadReader().isWhatsAppEnabled('italy')).resolves.toBe(false);

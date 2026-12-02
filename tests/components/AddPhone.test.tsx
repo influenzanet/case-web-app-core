@@ -367,3 +367,14 @@ describe('AddPhone dialog, WhatsApp opt-in statement', () => {
     expect(newAccountPhoneReq).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('AddPhone dialog, country not allowed', () => {
+  it('maps the backend refusal of a country to a translated message', async () => {
+    (newAccountPhoneReq as jest.Mock).mockRejectedValue({
+      response: { status: 400, data: { error: 'phone country not allowed' } },
+    });
+    renderWithProviders(<AddPhone />, openDialogState);
+    await fillAndSubmitPhone();
+    expect(await screen.findByText('addPhone.errors.phoneCountryNotAllowed')).toBeInTheDocument();
+  });
+});

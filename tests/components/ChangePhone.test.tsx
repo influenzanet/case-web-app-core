@@ -241,3 +241,14 @@ describe('ChangePhone dialog, WhatsApp opt-in statement', () => {
     expect(changeAccountPhoneReq).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ChangePhone dialog, country not allowed', () => {
+  it('maps the backend refusal of a country to a translated message', async () => {
+    (changeAccountPhoneReq as jest.Mock).mockRejectedValue({
+      response: { status: 400, data: { error: 'phone country not allowed' } },
+    });
+    renderWithProviders(<ChangePhone />, openDialogState);
+    await fillAndSubmitPhone();
+    expect(await screen.findByText('changePhone.errors.phoneCountryNotAllowed')).toBeInTheDocument();
+  });
+});

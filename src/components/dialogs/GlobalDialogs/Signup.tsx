@@ -30,6 +30,7 @@ import { parseBooleanFlag } from '../../../utils/parseBooleanFlag';
 import { PhoneNumberInput } from '../../inputs';
 import WhatsAppOptInStatement from '../../misc/WhatsAppOptInStatement';
 import { useWhatsAppEnabled } from '../../../hooks/useWhatsAppEnabled';
+import { useAllowedPhoneCountryCodes } from '../../../hooks/useAllowedPhoneCountryCodes';
 import { validatePhoneNumber } from '../../../utils/phoneNumberValidation';
 
 const marginBottomClass = "mb-2";
@@ -106,6 +107,7 @@ const SignupForm: React.FC<SignupFormProps> = (props) => {
   const [showConfirmPasswordError, setShowConfirmPasswordError] = useState(false);
   // Without WhatsApp the phone field is not offered, so the phone stays empty and is not sent.
   const whatsAppEnabled = useWhatsAppEnabled();
+  const allowedCountryCodes = useAllowedPhoneCountryCodes();
 
   const reCaptchaSiteKey = process.env.REACT_APP_RECAPTCHA_SITEKEY ? process.env.REACT_APP_RECAPTCHA_SITEKEY : '';
   const useRecaptcha = process.env.REACT_APP_USE_RECAPTCHA === 'true';
@@ -258,6 +260,7 @@ const SignupForm: React.FC<SignupFormProps> = (props) => {
           label={phoneInputLabel + (phoneOptional)}
           placeholder={phoneInputPlaceholder + (phoneOptionalWithExplanation)}
           autoFocus={false}
+          allowedCountryCodes={allowedCountryCodes}
           onChange={(fullPhoneNumber, isValid) => {
             setSignupData(prev => { return { ...prev, phone: fullPhoneNumber } })
             setPhoneValid(isValid)
@@ -518,6 +521,9 @@ const Signup: React.FC = () => {
         break;
       case 'phone not valid':
         setError(t("dialogs:signup.errors.invalidPhone"));
+        break;
+      case 'phone country not allowed':
+        setError(t("dialogs:signup.errors.phoneCountryNotAllowed"));
         break;
       default:
         setError(t("dialogs:signup.errors.unknown"));
