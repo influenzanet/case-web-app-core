@@ -55,12 +55,17 @@ const renderSignup = () => {
     reducer: { dialog: dialogReducer, user: userReducer, config: configReducer },
     preloadedState: openSignupState,
   });
-  return render(
+  const ui = () => (
     <Provider store={store}>
       <Signup />
-    </Provider>,
+    </Provider>
   );
+  const result = render(ui());
+  return { ...result, rerenderSignup: () => result.rerender(ui()) };
 };
+
+// What the dialog sent with its first signup request.
+const sentSignup = () => (signupWithEmailRequest as jest.Mock).mock.calls[0][0];
 
 const PHONE_ERROR = 'addPhone.phoneValidation.tooShort';
 
@@ -212,6 +217,37 @@ describe('Signup dialog, optional phone number', () => {
     expect(submitButton(root).disabled).toBe(true);
   });
 
+  it('sends no phone number when the participant leaves the field empty', async () => {
+    jest.clearAllMocks();
+    (signupWithEmailRequest as jest.Mock).mockRejectedValue({ response: { status: 500 } });
+    const { baseElement } = renderSignup();
+    const root = baseElement as HTMLElement;
+    fillTheRequiredFields(root);
+
+    fireEvent.click(submitButton(root));
+
+    await waitFor(() => expect(signupWithEmailRequest).toHaveBeenCalledTimes(1));
+    expect(sentSignup()).toEqual(expect.objectContaining({ email: 'partecipante@example.org' }));
+    expect(sentSignup()).not.toHaveProperty('phone');
+  });
+
+  it('sends no phone number when the participant typed one and cleared it', async () => {
+    jest.clearAllMocks();
+    (signupWithEmailRequest as jest.Mock).mockRejectedValue({ response: { status: 500 } });
+    const { baseElement } = renderSignup();
+    const root = baseElement as HTMLElement;
+    fillTheRequiredFields(root);
+
+    const phone = phoneField();
+    fireEvent.change(phone, { target: { value: '3316221419' } });
+    fireEvent.change(phone, { target: { value: '' } });
+    fireEvent.blur(phone);
+    fireEvent.click(submitButton(root));
+
+    await waitFor(() => expect(signupWithEmailRequest).toHaveBeenCalledTimes(1));
+    expect(sentSignup()).not.toHaveProperty('phone');
+  });
+
   it('registers with the E.164 phone number when it was typed with spaces', async () => {
     // An earlier describe block also submits this form; clearing call history (not the
     // useWhatsAppEnabled mock implementation set in the outer beforeEach) keeps this count
@@ -268,9 +304,31 @@ describe('Signup dialog, WhatsApp disabled on the platform', () => {
     fireEvent.click(submitButton(root));
 
     await waitFor(() => expect(signupWithEmailRequest).toHaveBeenCalledTimes(1));
-    expect((signupWithEmailRequest as jest.Mock).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ email: 'partecipante@example.org', phone: '' }),
-    );
+    expect(sentSignup()).toEqual(expect.objectContaining({ email: 'partecipante@example.org' }));
+    // Not even an empty one: a backend without WhatsApp (gateway v1.6.0) refuses the whole
+    // signup on the unknown "phone" field, which broke every signup on such a platform.
+    expect(sentSignup()).not.toHaveProperty('phone');
+  });
+
+  it('drops a number typed while WhatsApp was still on', async () => {
+    (useWhatsAppEnabled as jest.Mock).mockReturnValue(true);
+    (signupWithEmailRequest as jest.Mock).mockRejectedValue({ response: { status: 500 } });
+    const { baseElement, rerenderSignup } = renderSignup();
+    const root = baseElement as HTMLElement;
+    fillTheRequiredFields(root);
+    fireEvent.change(phoneField(), { target: { value: '3316221419' } });
+    fireEvent.blur(phoneField());
+
+    // The platform config now says WhatsApp is off: the field goes, and so must its number.
+    (useWhatsAppEnabled as jest.Mock).mockReturnValue(false);
+    rerenderSignup();
+    expect(
+      screen.queryByPlaceholderText('signup.phoneInputPlaceholdersignup.phoneOptionalWithExplanation'),
+    ).toBeNull();
+    fireEvent.click(submitButton(root));
+
+    await waitFor(() => expect(signupWithEmailRequest).toHaveBeenCalledTimes(1));
+    expect(sentSignup()).not.toHaveProperty('phone');
   });
 });
 
