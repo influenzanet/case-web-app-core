@@ -105,7 +105,7 @@ const SignupForm: React.FC<SignupFormProps> = (props) => {
   const [showEmailError, setShowEmailError] = useState(false);
   const [showPasswordError, setShowPasswordError] = useState(false);
   const [showConfirmPasswordError, setShowConfirmPasswordError] = useState(false);
-  // Without WhatsApp the phone field is not offered, so the phone stays empty and is not sent.
+  // Without WhatsApp the phone field is not offered, so no phone is submitted (see submit).
   const whatsAppEnabled = useWhatsAppEnabled();
   const phoneRules = usePhoneNumberRules();
 
@@ -154,7 +154,12 @@ const SignupForm: React.FC<SignupFormProps> = (props) => {
         const captchaResponse = await recaptchaRef.current?.executeAsync();
         reCaptchaToken = captchaResponse ? captchaResponse : '';
       }
-      props.onSubmit({ ...signupData, captchaToken: reCaptchaToken });
+      // A number typed while WhatsApp was on is dropped if the platform config has since said off.
+      props.onSubmit({
+        ...signupData,
+        phone: whatsAppEnabled ? signupData.phone : '',
+        captchaToken: reCaptchaToken,
+      });
     } catch (err) {
       // props.onFormError("unexpected error with recaptcha");
     }
@@ -467,7 +472,7 @@ const Signup: React.FC = () => {
       const response = await signupWithEmailRequest({
         email: data.email,
         password: data.password,
-        phone: data.phone,
+        ...(data.phone ? { phone: data.phone } : {}),
         infoCheck: data.infoCheck,
         instanceId: instanceId,
         preferredLanguage: i18n.language,
